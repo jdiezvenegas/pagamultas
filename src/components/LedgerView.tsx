@@ -10,6 +10,9 @@ interface LedgerViewProps {
   expenses: Expense[];
   settlements: Settlement[];
   viewerByGroup: Record<string, string>;
+  retentionMonths?: number;
+  expiredCount?: number;
+  onPruneOldData?: () => { totalDeleted: number };
   onOpenSettlement: () => void;
   onDeleteSettlement: (id: string) => void;
 }
@@ -21,12 +24,16 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
   expenses,
   settlements,
   viewerByGroup,
+  retentionMonths = 2,
+  expiredCount = 0,
+  onPruneOldData,
   onOpenSettlement,
   onDeleteSettlement,
 }) => {
   const [search, setSearch] = useState('');
   const [filterType, setFilterType] = useState<FilterType>('all');
   const [selectedCategory, setSelectedCategory] = useState<CategoryId | 'all'>('all');
+  const [pruneNote, setPruneNote] = useState<string | null>(null);
 
   const groupMap = useMemo(() => new Map(groups.map((g) => [g.id, g])), [groups]);
 
@@ -147,15 +154,39 @@ export const LedgerView: React.FC<LedgerViewProps> = ({
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
             Control unificado de tus gastos compartidos, categorías y Bizums recibidos.
           </p>
+          {pruneNote && (
+            <p className="text-xs text-teal-700 dark:text-teal-400 mt-1 font-medium">
+              {pruneNote}
+            </p>
+          )}
         </div>
-        <button
-          type="button"
-          onClick={onOpenSettlement}
-          className="py-2 px-4 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-sm font-medium flex items-center gap-2 whitespace-nowrap shrink-0"
-        >
-          <Smartphone className="w-4 h-4" />
-          Anotar Bizum recibido
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {onPruneOldData && (
+            <button
+              type="button"
+              onClick={() => {
+                const res = onPruneOldData();
+                setPruneNote(
+                  res.totalDeleted > 0
+                    ? `Se borraron ${res.totalDeleted} movimientos anteriores a ${retentionMonths} ${retentionMonths === 1 ? 'mes' : 'meses'}.`
+                    : `No hay movimientos anteriores a ${retentionMonths} ${retentionMonths === 1 ? 'mes' : 'meses'}.`
+                );
+              }}
+              className="py-2 px-3.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-sm font-medium flex items-center gap-2 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+            >
+              <Trash2 className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+              Borrar antiguos ({expiredCount})
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onOpenSettlement}
+            className="py-2 px-4 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-sm font-medium flex items-center gap-2 whitespace-nowrap shrink-0"
+          >
+            <Smartphone className="w-4 h-4" />
+            Anotar Bizum recibido
+          </button>
+        </div>
       </div>
 
       {/* Category Breakdown ING-style */}

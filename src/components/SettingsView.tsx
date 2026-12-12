@@ -1,31 +1,91 @@
-import React, { useState } from 'react';
-import { Download, Eye, Fingerprint, Lock, Moon, RotateCcw, Sun } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import {
+  Download,
+  Eye,
+  Fingerprint,
+  Lock,
+  Moon,
+  RotateCcw,
+  Server,
+  Sun,
+  Trash2,
+  User,
+} from 'lucide-react';
+import type { ServerHealthInfo, ServerSessionInfo } from '../services/storage';
 import type { AppSettings, AppState, CurrencyCode, Group, LockMethod } from '../types/finance';
 import { CURRENCY_LIST } from '../utils/currency';
+import { countExpiredLocalRecords } from '../utils/retention';
 
 interface SettingsViewProps {
   state: AppState;
-  activeGroup: Group;
+  activeGroup?: Group;
   activeViewerId: string;
   onUpdateSettings: (partial: Partial<AppSettings>) => void;
+  onUpdateProfile: (name: string, phone: string) => void;
   onChangeViewer: (groupId: string, memberId: string) => void;
   onLockNow: () => void;
-  onResetDemo: () => void;
+  onPruneOldData: () => { totalDeleted: number; cutoffDate: string };
+  onResetLocalData: () => void;
+  serverHealth?: ServerHealthInfo | null;
+  serverSession?: ServerSessionInfo | null;
+  onStartServerSession?: (passcode?: string) => Promise<void>;
+  onCloseServerSession?: () => Promise<void>;
 }
+
+const RETENTION_OPTIONS = [1, 2, 3, 6, 12, 24];
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   state,
   activeGroup,
   activeViewerId,
   onUpdateSettings,
+  onUpdateProfile,
   onChangeViewer,
   onLockNow,
-  onResetDemo,
+  onPruneOldData,
+  onResetLocalData,
+  serverHealth,
+  serverSession,
+  onStartServerSession,
+  onCloseServerSession,
 }) => {
   const { settings } = state;
+  const [profileName, setProfileName] = useState(settings.currentUserName);
+  const [profilePhone, setProfilePhone] = useState(settings.currentUserPhone);
+  const [profileMessage, setProfileMessage] = useState<string | null>(null);
+
   const [pinDraft, setPinDraft] = useState(settings.lock.pin ?? '');
   const [patternDraft, setPatternDraft] = useState<number[]>(settings.lock.pattern ?? []);
   const [lockMessage, setLockMessage] = useState<string | null>(null);
+
+  const [pruneMessage, setPruneMessage] = useState<string | null>(null);
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
+
+  const [serverPasscodeInput, setServerPasscodeInput] = useState('');
+  const [serverMessage, setServerMessage] = useState<string | null>(null);
+  const [serverBusy, setServerBusy] = useState(false);
+
+  const retentionSummary = useMemo(
+    () => countExpiredLocalRecords(state, settings.retentionMonths),
+    [state, settings.retentionMonths]
+  );
+
+  const handleSaveProfile = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = profileName.trim();
+    const cleanPhone = profilePhone.trim();
+    const digits = cleanPhone.replace(/[^0-9]/g, '');
+    if (cleanName.length < 2) {
+      setProfileMessage('El nombre debe tener al menos 2 caracteres.');
+      return;
+    }
+    if (digits.length < 9) {
+      setProfileMessage('Introduce un teléfono válido (mínimo 9 dígitos).');
+      return;
+    }
+    onUpdateProfile(cleanName, cleanPhone);
+    setProfileMessage('Perfil actualizado en este dispositivo.');
+  };
 
   const handleMethodChange = (method: LockMethod) => {
     setLockMessage(null);
@@ -101,8 +161,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           rp: { name: 'CuotaClara' },
           user: {
             id: userId,
-            name: settings.currentUserName,
-            displayName: settings.currentUserName,
+            name: settings.currentUserName || 'Usuario',
+            displayName: settings.currentUserName || 'Usuario',
           },
           pubKeyCredParams: [{ alg: -7, type: 'public-key' }],
           authenticatorSelection: {
@@ -147,12 +207,150 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     <div className="space-y-8 max-w-4xl">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
-          Ajustes, Apariencia y Seguridad
+          Ajustes, Perfil y Retención Local
         </h1>
         <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-          Configura el modo oscuro, moneda por defecto, protección de arranque y vista de regalos.
+          Todos tus datos permanecen guardados en tu dispositivo. Gestiona tu perfil, retención y seguridad.
         </p>
       </div>
+
+      {/* User Profile (Local) */}
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+        <div className="flex items-center gap-2">
+          <User className="w-4 h-4 text-teal-700 dark:text-teal-400" />
+          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+            Tu perfil en este dispositivo
+          </h2>
+        </div>
+
+        <form onSubmit={handleSaveProfile} className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+          <div>
+            <label
+              htmlFor="settings-user-name"
+              className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
+            >
+              Nombre
+            </label>
+            <input
+              id="settings-user-name"
+              type="text"
+              value={profileName}
+              onChange={(e) => {
+                setProfileMessage(null);
+                setProfileName(e.target.value);
+              }}
+              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="settings-user-phone"
+              className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
+            >
+              Teléfono (Bizum / WhatsApp)
+            </label>
+            <input
+              id="settings-user-phone"
+              type="tel"
+              value={profilePhone}
+              onChange={(e) => {
+                setProfileMessage(null);
+                setProfilePhone(e.target.value);
+              }}
+              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
+            />
+          </div>
+
+          <button
+            type="submit"
+            className="py-2 px-4 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-sm font-medium"
+          >
+            Guardar perfil
+          </button>
+        </form>
+
+        {profileMessage && (
+          <p className="text-xs text-teal-700 dark:text-teal-400 font-medium">{profileMessage}</p>
+        )}
+      </section>
+
+      {/* Local Retention & Delete Old Data Button */}
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1 max-w-2xl">
+            <div className="flex items-center gap-2">
+              <Trash2 className="w-4 h-4 text-teal-700 dark:text-teal-400" />
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                Retención en el dispositivo y borrado de datos antiguos
+              </h2>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Elige cuántos meses quieres conservar en tu dispositivo y elimina manualmente los gastos y pagos más antiguos.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              const res = onPruneOldData();
+              setPruneMessage(
+                res.totalDeleted > 0
+                  ? `Se eliminaron ${res.totalDeleted} movimientos anteriores al ${res.cutoffDate}.`
+                  : `No había movimientos anteriores al ${res.cutoffDate}.`
+              );
+            }}
+            className="py-2 px-4 rounded-lg bg-rose-700 hover:bg-rose-800 text-white text-sm font-medium flex items-center gap-2 whitespace-nowrap shrink-0"
+          >
+            <Trash2 className="w-4 h-4" />
+            Borrar datos antiguos
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+          <div>
+            <label
+              htmlFor="retention-months"
+              className="block font-medium text-slate-600 dark:text-slate-400 mb-1"
+            >
+              Meses a conservar en el dispositivo
+            </label>
+            <select
+              id="retention-months"
+              value={settings.retentionMonths}
+              onChange={(e) => {
+                setPruneMessage(null);
+                onUpdateSettings({ retentionMonths: Number(e.target.value) });
+              }}
+              className="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-slate-100"
+            >
+              {RETENTION_OPTIONS.map((m) => (
+                <option key={m} value={m}>
+                  {m} {m === 1 ? 'mes' : 'meses'}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+            <span className="block text-slate-500 dark:text-slate-400">Fecha mínima conservada</span>
+            <span className="font-mono font-semibold text-sm text-slate-900 dark:text-slate-100">
+              {retentionSummary.cutoffDate}
+            </span>
+          </div>
+
+          <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+            <span className="block text-slate-500 dark:text-slate-400">Listos para borrar</span>
+            <span className="font-semibold text-sm text-slate-900 dark:text-slate-100">
+              {retentionSummary.expiredExpenses} gastos · {retentionSummary.expiredSettlements} pagos
+            </span>
+          </div>
+        </div>
+
+        {pruneMessage && (
+          <p className="text-xs text-teal-700 dark:text-teal-400 font-medium">{pruneMessage}</p>
+        )}
+      </section>
 
       {/* Appearance & Currency */}
       <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5">
@@ -219,33 +417,35 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </section>
 
       {/* Gift Mode Viewer Switcher */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
-        <div className="flex items-center gap-2">
-          <Eye className="w-4 h-4 text-teal-700 dark:text-teal-400" />
-          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-            Modo Regalo: simular vista de otro miembro
-          </h2>
-        </div>
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          Cambia quién está viendo el grupo "{activeGroup.name}" para comprobar que la persona regalada no ve el gasto sorpresa.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {activeGroup.members.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              onClick={() => onChangeViewer(activeGroup.id, m.id)}
-              className={`px-3.5 py-2 rounded-lg border text-xs font-medium transition-colors ${
-                activeViewerId === m.id
-                  ? 'bg-teal-700 border-teal-700 text-white'
-                  : 'border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
-              }`}
-            >
-              Ver como {m.name}
-            </button>
-          ))}
-        </div>
-      </section>
+      {activeGroup && activeGroup.members.length > 1 && (
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+          <div className="flex items-center gap-2">
+            <Eye className="w-4 h-4 text-teal-700 dark:text-teal-400" />
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              Modo Regalo: simular vista de otro miembro
+            </h2>
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Cambia quién está viendo el grupo &ldquo;{activeGroup.name}&rdquo; para comprobar que la persona regalada no ve el gasto sorpresa.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {activeGroup.members.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => onChangeViewer(activeGroup.id, m.id)}
+                className={`px-3.5 py-2 rounded-lg border text-xs font-medium transition-colors ${
+                  activeViewerId === m.id
+                    ? 'bg-teal-700 border-teal-700 text-white'
+                    : 'border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                }`}
+              >
+                Ver como {m.name}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Security & Lock */}
       <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5">
@@ -382,6 +582,132 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         )}
       </section>
 
+      {/* Active Server Session (Sessions-Only) */}
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1 max-w-2xl">
+            <div className="flex items-center gap-2">
+              <Server className="w-4 h-4 text-teal-700 dark:text-teal-400" />
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                Sesión activa en servidor
+              </h2>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              El servidor almacena únicamente sesiones activas en memoria. Ningún gasto, grupo o teléfono se guarda en el servidor.
+            </p>
+          </div>
+
+          {serverSession && onCloseServerSession ? (
+            <button
+              type="button"
+              disabled={serverBusy}
+              onClick={async () => {
+                setServerBusy(true);
+                setServerMessage(null);
+                try {
+                  await onCloseServerSession();
+                  setServerMessage('Sesión cerrada en el servidor. Tus datos siguen en local.');
+                } finally {
+                  setServerBusy(false);
+                }
+              }}
+              className="py-2 px-3.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
+            >
+              Cerrar sesión del servidor
+            </button>
+          ) : (
+            onStartServerSession &&
+            !serverHealth?.requiresPasscode && (
+              <button
+                type="button"
+                disabled={serverBusy}
+                onClick={async () => {
+                  setServerBusy(true);
+                  setServerMessage(null);
+                  try {
+                    await onStartServerSession();
+                    setServerMessage('Sesión activa iniciada en el servidor.');
+                  } catch {
+                    setServerMessage('No se pudo conectar con el servidor de sesiones.');
+                  } finally {
+                    setServerBusy(false);
+                  }
+                }}
+                className="py-2 px-3.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                Iniciar sesión en servidor
+              </button>
+            )
+          )}
+        </div>
+
+        {serverSession && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+              <span className="block text-slate-500 dark:text-slate-400">Titular de la sesión</span>
+              <span className="font-semibold text-slate-900 dark:text-slate-100">
+                {serverSession.displayName}
+              </span>
+            </div>
+            <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+              <span className="block text-slate-500 dark:text-slate-400">Caducidad de sesión</span>
+              <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+                {new Date(serverSession.expiresAt).toLocaleString('es-ES')}
+              </span>
+            </div>
+          </div>
+        )}
+
+        {serverHealth?.requiresPasscode && !serverSession && onStartServerSession && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!serverPasscodeInput.trim()) return;
+              setServerBusy(true);
+              setServerMessage(null);
+              try {
+                await onStartServerSession(serverPasscodeInput.trim());
+                setServerPasscodeInput('');
+                setServerMessage('Sesión activa iniciada en el servidor.');
+              } catch {
+                setServerMessage('Clave de servidor incorrecta.');
+              } finally {
+                setServerBusy(false);
+              }
+            }}
+            className="flex flex-wrap items-end gap-3 pt-1"
+          >
+            <div className="flex-1 min-w-[200px]">
+              <label
+                htmlFor="settings-server-passcode"
+                className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
+              >
+                Clave del servidor (SERVER_PASSCODE)
+              </label>
+              <input
+                id="settings-server-passcode"
+                type="password"
+                value={serverPasscodeInput}
+                onChange={(e) => setServerPasscodeInput(e.target.value)}
+                placeholder="Introduce la clave para abrir sesión"
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={serverBusy}
+              className="py-2 px-4 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-sm font-medium disabled:opacity-50"
+            >
+              Abrir sesión
+            </button>
+          </form>
+        )}
+
+        {serverMessage && (
+          <p className="text-xs text-teal-700 dark:text-teal-400 font-medium">{serverMessage}</p>
+        )}
+      </section>
+
       {/* Data Backup & Reset */}
       <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -389,11 +715,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             Copia de seguridad local
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Tus datos se guardan localmente de forma gratuita y sin publicidad.
+            Exporta tus cuentas locales en JSON o borra todos los datos de este dispositivo.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={handleDownloadBackup}
@@ -402,14 +728,37 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <Download className="w-3.5 h-3.5" />
             Exportar JSON
           </button>
-          <button
-            type="button"
-            onClick={onResetDemo}
-            className="py-2 px-3.5 rounded-lg border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-400 text-xs font-medium flex items-center gap-1.5 hover:bg-rose-50 dark:hover:bg-rose-950/30"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            Restaurar datos demo
-          </button>
+
+          {!confirmClearAll ? (
+            <button
+              type="button"
+              onClick={() => setConfirmClearAll(true)}
+              className="py-2 px-3.5 rounded-lg border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-400 text-xs font-medium flex items-center gap-1.5 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Borrar todos los datos locales
+            </button>
+          ) : (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmClearAll(false)}
+                className="py-2 px-3 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmClearAll(false);
+                  onResetLocalData();
+                }}
+                className="py-2 px-3 rounded-lg bg-rose-700 hover:bg-rose-800 text-white text-xs font-medium"
+              >
+                Confirmar borrado total
+              </button>
+            </div>
+          )}
         </div>
       </section>
     </div>

@@ -137,6 +137,9 @@ export interface AppSettings {
   theme: 'light' | 'dark';
   defaultCurrency: CurrencyCode;
   currentUserName: string;
+  currentUserPhone: string;
+  onboardingCompleted: boolean;
+  retentionMonths: number;
   lock: LockConfig;
   visibleMonthlyColumns: MonthlyColumnKey[];
   groupByFamily: boolean;

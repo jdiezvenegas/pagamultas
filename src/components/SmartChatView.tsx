@@ -26,13 +26,6 @@ interface SmartChatViewProps {
   onAddSettlement: (settlement: Settlement) => void;
 }
 
-const EXAMPLE_COMMANDS = [
-  'Pagué 40€ en bares con Laura y Marcos',
-  'Bizum recibido de Marcos 15€',
-  'Carlos pagó 24€ por Ana en transporte',
-  '¿Cuánto me debe Ana?',
-];
-
 interface SpeechRecognitionEventLike {
   results: ArrayLike<ArrayLike<{ transcript: string }>>;
 }
@@ -58,6 +51,16 @@ export const SmartChatView: React.FC<SmartChatViewProps> = ({
 }) => {
   const currentUser =
     group.members.find((m) => m.id === viewerId) ?? getCurrentUserMember(group)!;
+  const friendA = group.members.find((m) => m.id !== currentUser.id)?.name ?? 'Amigo1';
+  const friendB =
+    group.members.filter((m) => m.id !== currentUser.id)[1]?.name ?? friendA;
+
+  const EXAMPLE_COMMANDS = [
+    `Pagué 40€ en bares con ${friendA}`,
+    `Bizum recibido de ${friendA} 15€`,
+    `${friendA} pagó 24€ por ${friendB} en transporte`,
+    `¿Cuánto me debe ${friendA}?`,
+  ];
 
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -188,14 +191,14 @@ export const SmartChatView: React.FC<SmartChatViewProps> = ({
     if (intent.kind === 'help') {
       pushMessage(
         'assistant',
-        'Ejemplos válidos: "Pagué 35€ en bares con Laura y Ana", "Bizum recibido de Marcos 15€", "Laura pagó 20€ por Carlos" o "¿Cuánto me debe Ana?".'
+        `Ejemplos válidos: "Pagué 35€ en bares con ${friendA}", "Bizum recibido de ${friendA} 15€", "${friendA} pagó 20€ por ${friendB}" o "¿Cuánto me debe ${friendA}?".`
       );
       return;
     }
 
     pushMessage(
       'assistant',
-      'No reconocí el importe o comando. Prueba con algo como: "Pagué 30€ en bares con Laura" o "Bizum recibido de Marcos 15€".'
+      `No reconocí el importe o comando. Prueba con algo como: "Pagué 30€ en bares con ${friendA}" o "Bizum recibido de ${friendA} 15€".`
     );
   };
 

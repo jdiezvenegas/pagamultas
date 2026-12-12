@@ -1,0 +1,13 @@
+services:
+  pagamultas:
+    build: .
+    container_name: pagamultas-server
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-24}
+      # Opcional: clave para abrir sesión en este servidor
+      SERVER_PASSCODE: ${SERVER_PASSCODE:-}

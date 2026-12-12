@@ -8,4 +8,4 @@ coverage/
 !.env.example
 .playwright-cli/
 .aistudio/
-
+data/

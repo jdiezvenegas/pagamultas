@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Plus, Trash2, Users, X } from 'lucide-react';
 import type { CurrencyCode, FamilyUnit, Group, GroupType, Member } from '../types/finance';
 import { CURRENCY_LIST } from '../utils/currency';
@@ -7,6 +7,8 @@ interface GroupModalProps {
   isOpen: boolean;
   editingGroup?: Group | null;
   defaultCurrency: CurrencyCode;
+  currentUserName: string;
+  currentUserPhone: string;
   onClose: () => void;
   onSave: (group: Group) => void;
 }
@@ -15,6 +17,8 @@ export const GroupModal: React.FC<GroupModalProps> = ({
   isOpen,
   editingGroup,
   defaultCurrency,
+  currentUserName,
+  currentUserPhone,
   onClose,
   onSave,
 }) => {
@@ -23,16 +27,39 @@ export const GroupModal: React.FC<GroupModalProps> = ({
   const [currency, setCurrency] = useState<CurrencyCode>(
     editingGroup?.currency ?? defaultCurrency
   );
-  const [members, setMembers] = useState<Member[]>(
-    editingGroup?.members ?? [
-      { id: `m-${Date.now()}-1`, name: 'Carlos (Yo)', phone: '', isCurrentUser: true },
-      { id: `m-${Date.now()}-2`, name: '', phone: '' },
-    ]
-  );
+  const [members, setMembers] = useState<Member[]>([]);
   const [families, setFamilies] = useState<FamilyUnit[]>(editingGroup?.families ?? []);
   const [newFamilyName, setNewFamilyName] = useState('');
   const [newFamilyMembers, setNewFamilyMembers] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (editingGroup) {
+      setName(editingGroup.name);
+      setType(editingGroup.type);
+      setCurrency(editingGroup.currency);
+      setMembers(editingGroup.members);
+      setFamilies(editingGroup.families);
+    } else {
+      setName('');
+      setType('friends');
+      setCurrency(defaultCurrency);
+      setMembers([
+        {
+          id: `m-${Date.now()}-1`,
+          name: currentUserName.trim() || 'Yo',
+          phone: currentUserPhone.trim(),
+          isCurrentUser: true,
+        },
+        { id: `m-${Date.now()}-2`, name: '', phone: '' },
+      ]);
+      setFamilies([]);
+    }
+    setNewFamilyName('');
+    setNewFamilyMembers([]);
+    setError(null);
+  }, [isOpen, editingGroup, defaultCurrency, currentUserName, currentUserPhone]);
 
   if (!isOpen) return null;
 
@@ -310,7 +337,7 @@ export const GroupModal: React.FC<GroupModalProps> = ({
                   aria-label="Nombre de la familia o pareja"
                   value={newFamilyName}
                   onChange={(e) => setNewFamilyName(e.target.value)}
-                  placeholder="Ej. Pareja Laura y Marcos"
+                  placeholder="Ej. Pareja o familia"
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm"
                 />
                 <div className="flex flex-wrap gap-2">
