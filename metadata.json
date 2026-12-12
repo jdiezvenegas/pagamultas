@@ -1,0 +1,6 @@
+{
+  "name": "CuotaClara",
+  "description": "Reparto de gastos entre amigos y familias, saldos simplificados, Bizum, QR de mesa, tickets OCR y saldo mensual exportable.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

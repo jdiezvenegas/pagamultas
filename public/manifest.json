@@ -1,0 +1,21 @@
+{
+  "name": "Pagamultas — CuotaClara",
+  "short_name": "Pagamultas",
+  "description": "Reparto de gastos entre amigos y familias, saldos simplificados, Bizum, QR de mesa y saldo mensual.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f766e",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/app-icon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
