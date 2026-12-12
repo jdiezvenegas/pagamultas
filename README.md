@@ -19,6 +19,6 @@ Consulta [`docker/README.md`](./docker/README.md) para la opción alternativa **
 ```bash
 # Opcional: exporta la URL pública antes de compilar si quieres que venga preconfigurada
 # export VITE_PUBLIC_SERVER_URL="https://cuentas.tudominio.com"
-./build-apk.sh
+./compile.sh
 ```
 
