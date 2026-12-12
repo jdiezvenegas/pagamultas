@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
-import express, { type Request, type Response } from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import { ActiveSessionStore } from './server/sessions.ts';
 
 dotenv.config();
@@ -15,6 +15,41 @@ const SERVER_PASSCODE = (process.env.SERVER_PASSCODE || '').trim();
 const SESSION_TTL_HOURS = Math.max(1, Number(process.env.SESSION_TTL_HOURS || 24));
 const SESSION_SECRET =
   (process.env.SESSION_SECRET || '').trim() || crypto.randomBytes(32).toString('hex');
+const PUBLIC_SERVER_URL = (process.env.PUBLIC_SERVER_URL || '').trim();
+
+function buildAllowedOrigins(): Set<string> {
+  const origins = new Set<string>([
+    'capacitor://localhost',
+    'https://localhost',
+    'http://localhost',
+    'http://127.0.0.1',
+    `http://localhost:${PORT}`,
+    `http://127.0.0.1:${PORT}`,
+  ]);
+
+  const rawList = [
+    process.env.ALLOWED_ORIGINS || '',
+    PUBLIC_SERVER_URL,
+  ]
+    .join(',')
+    .split(',');
+
+  for (const item of rawList) {
+    const trimmed = item.trim();
+    if (!trimmed) continue;
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        origins.add(parsed.origin);
+      }
+    } catch {
+      // Ignore malformed origin entry
+    }
+  }
+  return origins;
+}
+
+const allowedOrigins = buildAllowedOrigins();
 
 const sessionStore = new ActiveSessionStore({
   signingSecret: SESSION_SECRET,
@@ -34,9 +69,63 @@ function extractBearerToken(req: Request): string | null {
   return token || null;
 }
 
+function isLoopbackOnlyRequest(req: Request): boolean {
+  if (req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for']) {
+    return false;
+  }
+  const remote = req.socket.remoteAddress ?? '';
+  return remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1';
+}
+
 async function startServer(): Promise<void> {
   const app = express();
+  app.set('trust proxy', 1);
   app.disable('x-powered-by');
+
+  // Security headers compatible with Cloudflare Tunnel, Caddy :8443, and Capacitor APK
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self)');
+    next();
+  });
+
+  // Explicit origin allowlist for cross-origin APK / public domain calls (never wildcard *)
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const origin = req.headers.origin;
+    if (origin) {
+      const host = req.get('host');
+      let sameHost = false;
+      try {
+        sameHost = Boolean(host && new URL(origin).host === host);
+      } catch {
+        sameHost = false;
+      }
+
+      if (sameHost || allowedOrigins.has(origin)) {
+        res.setHeader('Access-Control-Allow-Origin', origin);
+        res.setHeader('Vary', 'Origin');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      }
+      if (req.method === 'OPTIONS') {
+        res.status(sameHost || allowedOrigins.has(origin) ? 204 : 403).end();
+        return;
+      }
+    }
+    next();
+  });
+
+  // Block any /api/admin* path from remote or proxied Internet traffic
+  app.use('/api/admin', (req: Request, res: Response, next: NextFunction) => {
+    if (!isLoopbackOnlyRequest(req)) {
+      res.status(403).json({ error: 'Acceso administrativo bloqueado desde Internet.' });
+      return;
+    }
+    next();
+  });
+
   app.use(express.json({ limit: '64kb' }));
 
   app.get('/api/health', (_req: Request, res: Response) => {
@@ -47,6 +136,7 @@ async function startServer(): Promise<void> {
       activeSessions: sessionStore.getActiveCount(),
       requiresPasscode: Boolean(SERVER_PASSCODE),
       sessionTtlHours: SESSION_TTL_HOURS,
+      ...(PUBLIC_SERVER_URL ? { publicServerUrl: PUBLIC_SERVER_URL } : {}),
     });
   });
 
@@ -96,7 +186,6 @@ async function startServer(): Promise<void> {
     res.json({ ok: true, active: false });
   });
 
-  // Periodic cleanup of expired in-memory sessions
   const cleanupInterval = setInterval(() => {
     sessionStore.pruneExpired();
   }, 30 * 60 * 1000);

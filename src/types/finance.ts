@@ -140,6 +140,7 @@ export interface AppSettings {
   currentUserPhone: string;
   onboardingCompleted: boolean;
   retentionMonths: number;
+  publicServerUrl: string;
   lock: LockConfig;
   visibleMonthlyColumns: MonthlyColumnKey[];
   groupByFamily: boolean;

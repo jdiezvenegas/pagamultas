@@ -1,0 +1,31 @@
+# Caddy Reverse Proxy para acceso directo alternativo por HTTPS en TCP 8443 + DNS dinámico
+# Bloquea explícitamente cualquier ruta /api/admin* y aplica cabeceras de seguridad.
+
+{
+	auto_https disable_redirects
+	https_port 8443
+}
+
+https://{$DIRECT_DOMAIN:localhost}:8443 {
+	# Si tu router DIGI NO reenvía puertos 80/443 para Let's Encrypt HTTP-01/TLS-ALPN-01,
+	# descomenta la siguiente línea para usar certificado interno o sustitúyela por tus certificados propios:
+	# tls internal
+
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	@blocked_admin path /api/admin /api/admin/*
+	respond @blocked_admin "Acceso administrativo bloqueado desde Internet" 403
+
+	reverse_proxy pagamultas:3000 {
+		header_up X-Real-IP {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+	}
+}

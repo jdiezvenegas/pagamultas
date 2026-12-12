@@ -3,6 +3,7 @@ import {
   Download,
   Eye,
   Fingerprint,
+  Globe,
   Lock,
   Moon,
   RotateCcw,
@@ -15,6 +16,7 @@ import type { ServerHealthInfo, ServerSessionInfo } from '../services/storage';
 import type { AppSettings, AppState, CurrencyCode, Group, LockMethod } from '../types/finance';
 import { CURRENCY_LIST } from '../utils/currency';
 import { countExpiredLocalRecords } from '../utils/retention';
+import { normalizePublicServerUrl, resolveShareOrigin } from '../utils/serverUrl';
 
 interface SettingsViewProps {
   state: AppState;
@@ -62,6 +64,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [confirmClearAll, setConfirmClearAll] = useState(false);
 
   const [serverPasscodeInput, setServerPasscodeInput] = useState('');
+  const [publicUrlDraft, setPublicUrlDraft] = useState(settings.publicServerUrl ?? '');
+  const [publicUrlMessage, setPublicUrlMessage] = useState<string | null>(null);
   const [serverMessage, setServerMessage] = useState<string | null>(null);
   const [serverBusy, setServerBusy] = useState(false);
 
@@ -582,14 +586,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         )}
       </section>
 
-      {/* Active Server Session (Sessions-Only) */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+      {/* Active Server Session & Public URL (Web, APK, QR) */}
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1 max-w-2xl">
             <div className="flex items-center gap-2">
               <Server className="w-4 h-4 text-teal-700 dark:text-teal-400" />
               <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                Sesión activa en servidor
+                Sesión activa y dirección pública del servidor
               </h2>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -640,6 +644,64 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             )
           )}
         </div>
+
+        {/* Configurable Public URL for Web, APK & QR invitations */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const raw = publicUrlDraft.trim();
+            if (!raw) {
+              onUpdateSettings({ publicServerUrl: '' });
+              setPublicUrlMessage('Dirección pública restablecida al dominio actual.');
+              return;
+            }
+            const normalized = normalizePublicServerUrl(raw);
+            if (!normalized) {
+              setPublicUrlMessage('Introduce una URL válida que empiece por https:// o http://');
+              return;
+            }
+            setPublicUrlDraft(normalized);
+            onUpdateSettings({ publicServerUrl: normalized });
+            setPublicUrlMessage(`Dirección pública guardada: ${normalized} (aplicada en Web, APK y QR).`);
+          }}
+          className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800"
+        >
+          <label
+            htmlFor="settings-public-server-url"
+            className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300"
+          >
+            <Globe className="w-3.5 h-3.5 text-teal-700 dark:text-teal-400" />
+            Dirección pública del servidor (Web, APK y códigos QR de invitación)
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <input
+              id="settings-public-server-url"
+              type="url"
+              value={publicUrlDraft}
+              onChange={(e) => {
+                setPublicUrlMessage(null);
+                setPublicUrlDraft(e.target.value);
+              }}
+              placeholder="https://cuentas.tudominio.com o https://mi-casa.duckdns.org:8443"
+              className="flex-1 min-w-[240px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
+            />
+            <button
+              type="submit"
+              className="py-2 px-4 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-medium whitespace-nowrap"
+            >
+              Guardar URL
+            </button>
+          </div>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            Dominio activo para QR y enlaces WhatsApp:{' '}
+            <span className="font-mono font-medium text-slate-700 dark:text-slate-300">
+              {resolveShareOrigin(settings.publicServerUrl)}
+            </span>
+          </p>
+          {publicUrlMessage && (
+            <p className="text-xs text-teal-700 dark:text-teal-400 font-medium">{publicUrlMessage}</p>
+          )}
+        </form>
 
         {serverSession && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">

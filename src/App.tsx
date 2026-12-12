@@ -105,7 +105,8 @@ export default function App() {
   useEffect(() => {
     let active = true;
     (async () => {
-      const health = await fetchServerHealth();
+      const apiBase = state.settings.publicServerUrl;
+      const health = await fetchServerHealth(apiBase);
       if (!active || !health) return;
       setServerHealth(health);
 
@@ -117,6 +118,7 @@ export default function App() {
         try {
           const created = await createServerSession({
             displayName: state.settings.currentUserName || 'Dispositivo local',
+            baseUrl: apiBase,
           });
           if (active) {
             setSessionToken(created.token);
@@ -130,7 +132,12 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [state.settings.onboardingCompleted, state.settings.currentUserName, sessionToken]);
+  }, [
+    state.settings.onboardingCompleted,
+    state.settings.currentUserName,
+    state.settings.publicServerUrl,
+    sessionToken,
+  ]);
 
   // Parse ?join= and ?pay= URL tokens on initial load
   useEffect(() => {
@@ -196,12 +203,17 @@ export default function App() {
       <OnboardingScreen
         initialName={state.settings.currentUserName}
         initialPhone={state.settings.currentUserPhone}
+        initialPublicServerUrl={state.settings.publicServerUrl}
         requiresServerPasscode={Boolean(serverHealth?.requiresPasscode)}
-        onComplete={async ({ name, phone, passcode }) => {
-          if (serverHealth?.ok) {
+        onComplete={async ({ name, phone, publicServerUrl, passcode }) => {
+          const targetBaseUrl = publicServerUrl || state.settings.publicServerUrl;
+          const health = await fetchServerHealth(targetBaseUrl);
+          if (health?.ok) {
+            setServerHealth(health);
             const created = await createServerSession({
               displayName: name,
               passcode,
+              baseUrl: targetBaseUrl,
             });
             setSessionToken(created.token);
             setServerSession(created.session);
@@ -213,6 +225,7 @@ export default function App() {
               ...prev.settings,
               currentUserName: name,
               currentUserPhone: phone,
+              publicServerUrl,
               onboardingCompleted: true,
             },
           }));
@@ -354,7 +367,7 @@ export default function App() {
 
   const handleResetLocalData = async () => {
     if (sessionToken) {
-      await revokeServerSession(sessionToken);
+      await revokeServerSession(sessionToken, state.settings.publicServerUrl);
       setSessionToken(null);
       setServerSession(null);
     }
@@ -367,6 +380,7 @@ export default function App() {
     const created = await createServerSession({
       displayName: state.settings.currentUserName || 'Dispositivo local',
       passcode,
+      baseUrl: state.settings.publicServerUrl,
     });
     setSessionToken(created.token);
     setServerSession(created.session);
@@ -374,7 +388,7 @@ export default function App() {
 
   const handleCloseServerSession = async () => {
     if (sessionToken) {
-      await revokeServerSession(sessionToken);
+      await revokeServerSession(sessionToken, state.settings.publicServerUrl);
     }
     setSessionToken(null);
     setServerSession(null);
@@ -710,6 +724,7 @@ export default function App() {
                 expenses={state.expenses}
                 settlements={state.settlements}
                 viewerId={activeViewerId}
+                publicServerUrl={state.settings.publicServerUrl}
                 groupByFamily={state.settings.groupByFamily}
                 onToggleGroupByFamily={(val) =>
                   handleUpdateSettings({ groupByFamily: val })
@@ -848,6 +863,7 @@ export default function App() {
           <QrSplitModal
             isOpen={qrModalOpen}
             group={activeGroup}
+            publicServerUrl={state.settings.publicServerUrl}
             incomingSession={incomingQrSession}
             onClose={() => {
               setQrModalOpen(false);

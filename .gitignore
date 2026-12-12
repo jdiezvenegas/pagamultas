@@ -6,6 +6,10 @@ coverage/
 *.log
 .env*
 !.env.example
+!docker/.env.example
 .playwright-cli/
 .aistudio/
 data/
+docker/images/*.tar
+docker/images/*.tar.gz
+

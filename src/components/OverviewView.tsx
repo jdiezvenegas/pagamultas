@@ -21,6 +21,7 @@ import {
 } from '../utils/calculations';
 import { CATEGORIES } from '../utils/categories';
 import { formatMoney } from '../utils/currency';
+import { resolveShareOrigin } from '../utils/serverUrl';
 import { encodePaymentLink } from '../utils/shareLinks';
 
 interface OverviewViewProps {
@@ -28,6 +29,7 @@ interface OverviewViewProps {
   expenses: Expense[];
   settlements: Settlement[];
   viewerId: string;
+  publicServerUrl?: string;
   groupByFamily: boolean;
   onToggleGroupByFamily: (val: boolean) => void;
   onEditExpense: (expense: Expense) => void;
@@ -49,6 +51,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   expenses,
   settlements,
   viewerId,
+  publicServerUrl,
   groupByFamily,
   onToggleGroupByFamily,
   onEditExpense,
@@ -301,17 +304,21 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 const fromLabel = groupByFamily ? unitName(debt.fromId) : memberName(debt.fromId);
                 const toLabel = groupByFamily ? unitName(debt.toId) : memberName(debt.toId);
 
-                const paymentLink = encodePaymentLink({
-                  groupId: group.id,
-                  groupName: group.name,
-                  fromId: fromMember?.id ?? debt.fromId,
-                  fromName: fromLabel,
-                  toId: toMember?.id ?? debt.toId,
-                  toName: toLabel,
-                  toPhone: toMember?.phone,
-                  amount: debt.amount,
-                  currency: group.currency,
-                });
+                const shareOrigin = resolveShareOrigin(publicServerUrl);
+                const paymentLink = encodePaymentLink(
+                  {
+                    groupId: group.id,
+                    groupName: group.name,
+                    fromId: fromMember?.id ?? debt.fromId,
+                    fromName: fromLabel,
+                    toId: toMember?.id ?? debt.toId,
+                    toName: toLabel,
+                    toPhone: toMember?.phone,
+                    amount: debt.amount,
+                    currency: group.currency,
+                  },
+                  shareOrigin
+                );
 
                 const wa = buildWhatsAppUrlForDebtor({
                   debtorPhone: fromMember?.phone,

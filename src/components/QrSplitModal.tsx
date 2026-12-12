@@ -6,11 +6,13 @@ import type { CategoryId, Expense, Group, Member, QuickQrSession } from '../type
 import { calculateExpenseShares } from '../utils/calculations';
 import { CATEGORY_LIST } from '../utils/categories';
 import { formatMoney } from '../utils/currency';
+import { resolveShareOrigin } from '../utils/serverUrl';
 import { decodeQrJoinToken, encodeQrJoinUrl } from '../utils/shareLinks';
 
 interface QrSplitModalProps {
   isOpen: boolean;
   group: Group;
+  publicServerUrl?: string;
   incomingSession?: QuickQrSession | null;
   onClose: () => void;
   onAddManualMember: (name: string) => Member;
@@ -20,6 +22,7 @@ interface QrSplitModalProps {
 export const QrSplitModal: React.FC<QrSplitModalProps> = ({
   isOpen,
   group,
+  publicServerUrl,
   incomingSession,
   onClose,
   onAddManualMember,
@@ -77,7 +80,15 @@ export const QrSplitModal: React.FC<QrSplitModalProps> = ({
     [incomingSession?.id, group.id, group.currency, title, paidById, numericAmount, category, participantIds]
   );
 
-  const shareUrl = useMemo(() => encodeQrJoinUrl(sessionPayload), [sessionPayload]);
+  const shareOrigin = useMemo(
+    () => resolveShareOrigin(publicServerUrl),
+    [publicServerUrl]
+  );
+
+  const shareUrl = useMemo(
+    () => encodeQrJoinUrl(sessionPayload, shareOrigin),
+    [sessionPayload, shareOrigin]
+  );
 
   useEffect(() => {
     if (!isOpen) return;
@@ -259,6 +270,10 @@ export const QrSplitModal: React.FC<QrSplitModalProps> = ({
               {copiedLink ? <Check className="w-3.5 h-3.5 text-teal-600" /> : <Copy className="w-3.5 h-3.5" />}
               {copiedLink ? 'Enlace copiado' : 'Copiar enlace de invitación'}
             </button>
+
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center break-all">
+              URL QR: <span className="font-mono">{shareOrigin}</span>
+            </p>
 
             <div className="w-full pt-3 border-t border-slate-200 dark:border-slate-700 space-y-2">
               <label className="cursor-pointer w-full py-2 px-3 rounded-lg border border-dashed border-slate-300 dark:border-slate-600 text-xs font-medium text-slate-600 dark:text-slate-300 flex items-center justify-center gap-1.5 hover:border-teal-600">

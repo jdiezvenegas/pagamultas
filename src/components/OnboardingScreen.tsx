@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
-import { ArrowRight, Phone, ShieldCheck, User } from 'lucide-react';
+import { ArrowRight, Globe, Phone, ShieldCheck, User } from 'lucide-react';
+import { normalizePublicServerUrl } from '../utils/serverUrl';
 
 interface OnboardingScreenProps {
   initialName?: string;
   initialPhone?: string;
+  initialPublicServerUrl?: string;
   requiresServerPasscode?: boolean;
   onComplete: (params: {
     name: string;
     phone: string;
+    publicServerUrl: string;
     passcode?: string;
   }) => Promise<void> | void;
 }
@@ -15,11 +18,13 @@ interface OnboardingScreenProps {
 export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
   initialName = '',
   initialPhone = '',
+  initialPublicServerUrl = '',
   requiresServerPasscode = false,
   onComplete,
 }) => {
   const [name, setName] = useState(initialName);
   const [phone, setPhone] = useState(initialPhone);
+  const [serverUrl, setServerUrl] = useState(initialPublicServerUrl);
   const [passcode, setPasscode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -29,6 +34,8 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
     const cleanName = name.trim();
     const cleanPhone = phone.trim();
     const digits = cleanPhone.replace(/[^0-9]/g, '');
+    const rawUrl = serverUrl.trim();
+    const normalizedUrl = rawUrl ? normalizePublicServerUrl(rawUrl) : '';
 
     if (cleanName.length < 2) {
       setError('Introduce tu nombre (al menos 2 caracteres).');
@@ -36,6 +43,10 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
     }
     if (digits.length < 9) {
       setError('Introduce un número de teléfono válido (al menos 9 dígitos) para Bizum y WhatsApp.');
+      return;
+    }
+    if (rawUrl && !normalizedUrl) {
+      setError('La dirección pública del servidor debe empezar por https:// o http://');
       return;
     }
     if (requiresServerPasscode && !passcode.trim()) {
@@ -49,6 +60,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
       await onComplete({
         name: cleanName,
         phone: cleanPhone,
+        publicServerUrl: normalizedUrl,
         passcode: passcode.trim() || undefined,
       });
     } catch (err) {
@@ -134,6 +146,29 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
                   setPhone(e.target.value);
                 }}
                 placeholder="Ej. 612345678"
+                className="w-full pl-9 pr-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="onboarding-server-url"
+              className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+            >
+              Dirección pública del servidor (opcional, para APK o QR remoto)
+            </label>
+            <div className="relative">
+              <Globe className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                id="onboarding-server-url"
+                type="url"
+                value={serverUrl}
+                onChange={(e) => {
+                  setError(null);
+                  setServerUrl(e.target.value);
+                }}
+                placeholder="https://cuentas.tudominio.com"
                 className="w-full pl-9 pr-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-600"
               />
             </div>

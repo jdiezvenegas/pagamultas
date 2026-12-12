@@ -23,6 +23,7 @@ import {
   encodePaymentLink,
   encodeQrJoinUrl,
 } from './shareLinks';
+import { normalizePublicServerUrl, resolveShareOrigin } from './serverUrl';
 
 function createTestFixtureState(): AppState {
   return {
@@ -35,6 +36,7 @@ function createTestFixtureState(): AppState {
       currentUserPhone: '600000001',
       onboardingCompleted: true,
       retentionMonths: 2,
+      publicServerUrl: '',
       groupByFamily: false,
       lock: { enabled: false, method: 'none' },
       visibleMonthlyColumns: [
@@ -331,3 +333,12 @@ test('local retention computes cutoff date and prunes old expenses and settlemen
   assert.equal(pruned.prunedState.settlements.some((s) => s.id === 'stl-old'), false);
   assert.equal(pruned.prunedState.expenses.length, 3);
 });
+
+test('public server URL normalizer rejects unsafe schemes and preserves port 8443', () => {
+  assert.equal(normalizePublicServerUrl('https://cuentas.ejemplo.com/ruta'), 'https://cuentas.ejemplo.com');
+  assert.equal(normalizePublicServerUrl('https://mi-casa.duckdns.org:8443/'), 'https://mi-casa.duckdns.org:8443');
+  assert.equal(normalizePublicServerUrl('javascript:alert(1)'), '');
+  assert.equal(normalizePublicServerUrl('data:text/html,hi'), '');
+  assert.equal(resolveShareOrigin('https://mi-casa.duckdns.org:8443/'), 'https://mi-casa.duckdns.org:8443');
+});
+

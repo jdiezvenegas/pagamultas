@@ -1,25 +1,15 @@
-# Pagamultas (CuotaClara) — Servidor de sesiones activas en Docker
+# Pagamultas (CuotaClara)
 
-Aplicación de reparto de gastos donde **todos los datos financieros, grupos y perfil permanecen exclusivamente en local en tu dispositivo**. El contenedor Docker almacena únicamente **sesiones activas en memoria** sin guardar datos personales ni movimientos en disco.
+Aplicación gratuita y sin publicidad de gastos compartidos con modo oscuro por defecto, almacenamiento **100% local** en el dispositivo, limpieza configurable de datos antiguos y servidor Docker de **sesiones activas en memoria** compatible con **DIGI España (CG-NAT)** vía **Cloudflare Tunnel** o **HTTPS directo en TCP 8443 + DNS dinámico**.
 
-## Puesta en marcha rápida con Docker
+Toda la configuración Docker (`Dockerfile`, `docker-compose.yml`, `Caddyfile`, script de exportación de imagen y guía completa de instalación, acceso remoto y seguridad) se encuentra en la carpeta [`docker/`](./docker/README.md).
 
-1. Opcionalmente configura una clave de acceso (`SERVER_PASSCODE`) en `.env` si quieres restringir quién abre sesión en tu contenedor:
-
-```bash
-cp .env.example .env
-```
-
-2. Arranca el contenedor:
+## Inicio rápido (Cloudflare Tunnel para CG-NAT)
 
 ```bash
-docker compose up -d --build
+cp docker/.env.example docker/.env
+# Rellena PUBLIC_SERVER_URL y CLOUDFLARE_TUNNEL_TOKEN en docker/.env
+docker compose -f docker/docker-compose.yml --env-file docker/.env --profile tunnel up -d --build
 ```
 
-3. Abre la aplicación en `http://localhost:3000`.
-
-## Privacidad y limpieza en el dispositivo
-
-- **Datos 100% locales**: Al iniciar la aplicación introduces tu nombre y número de teléfono, que se guardan junto con tus grupos y gastos únicamente en el almacenamiento local del navegador.
-- **Servidor solo de sesiones activas**: El backend gestiona sesiones activas en memoria con caducidad configurable (`SESSION_TTL_HOURS=24`) y nunca persiste tus gastos ni tus cuentas.
-- **Retención configurable en el dispositivo**: En **Ajustes** puedes elegir cuántos meses deseas conservar en el dispositivo y pulsar **Borrar datos antiguos** cuando quieras limpiar movimientos anteriores.
+Consulta [`docker/README.md`](./docker/README.md) para la opción alternativa **HTTPS en puerto TCP 8443 + DuckDNS**, exportación de la imagen Docker y configuración de la dirección pública en Web, APK y códigos QR.

@@ -1,0 +1,94 @@
+services:
+  pagamultas:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      args:
+        VITE_PUBLIC_SERVER_URL: ${PUBLIC_SERVER_URL:-}
+    image: pagamultas-server:latest
+    container_name: pagamultas-server
+    restart: unless-stopped
+    # Solo enlazado a localhost en el host: nunca expone el servidor HTTP sin proxy/túnel a Internet.
+    ports:
+      - "127.0.0.1:${LOCAL_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-24}
+      SERVER_PASSCODE: ${SERVER_PASSCODE:-}
+      PUBLIC_SERVER_URL: ${PUBLIC_SERVER_URL:-}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+    networks:
+      - pagamultas_internal
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  # Opción A (Recomendada para DIGI España detrás de CG-NAT): Cloudflare Tunnel sin abrir puertos
+  # Activar con: docker compose --profile tunnel up -d --build
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: pagamultas-cloudflared
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    depends_on:
+      pagamultas:
+        condition: service_healthy
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    networks:
+      - pagamultas_internal
+    security_opt:
+      - no-new-privileges:true
+
+  # Opción B (Alternativa sin CG-NAT / IP Pública DIGI): HTTPS directo en puerto TCP 8443 + DNS dinámico
+  # Activar con: docker compose --profile direct-https up -d --build
+  caddy:
+    image: caddy:2-alpine
+    container_name: pagamultas-caddy-8443
+    profiles: ["direct-https"]
+    restart: unless-stopped
+    depends_on:
+      pagamultas:
+        condition: service_healthy
+    ports:
+      - "${DIRECT_HTTPS_PORT:-8443}:8443"
+    environment:
+      DIRECT_DOMAIN: ${DIRECT_DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - pagamultas_internal
+    security_opt:
+      - no-new-privileges:true
+
+  # Opcional para Opción B: actualizador automático de DNS dinámico (DuckDNS)
+  # Activar junto con direct-https: docker compose --profile direct-https --profile ddns up -d --build
+  duckdns:
+    image: lscr.io/linuxserver/duckdns:latest
+    container_name: pagamultas-duckdns
+    profiles: ["ddns"]
+    restart: unless-stopped
+    environment:
+      PUID: 1000
+      PGID: 1000
+      TZ: Europe/Madrid
+      SUBDOMAINS: ${DUCKDNS_SUBDOMAINS:-}
+      TOKEN: ${DUCKDNS_TOKEN:-}
+      LOG_FILE: "false"
+    networks:
+      - pagamultas_internal
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  pagamultas_internal:
+    driver: bridge
+
+volumes:
+  caddy_data:
+  caddy_config:

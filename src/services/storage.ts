@@ -1,5 +1,6 @@
 import { createEmptyState } from '../data/seedData';
 import type { AppState } from '../types/finance';
+import { normalizePublicServerUrl, resolveApiBaseUrl } from '../utils/serverUrl';
 
 const STORAGE_KEY = 'cuotaclara_state_v2';
 
@@ -10,6 +11,7 @@ export interface ServerHealthInfo {
   activeSessions: number;
   requiresPasscode: boolean;
   sessionTtlHours: number;
+  publicServerUrl?: string;
 }
 
 export interface ServerSessionInfo {
@@ -59,6 +61,11 @@ export function loadAppState(): AppState {
     if (typeof settings.currentUserPhone !== 'string') {
       settings.currentUserPhone = '';
     }
+    if (typeof settings.publicServerUrl !== 'string') {
+      settings.publicServerUrl = empty.settings.publicServerUrl;
+    } else if (settings.publicServerUrl) {
+      settings.publicServerUrl = normalizePublicServerUrl(settings.publicServerUrl);
+    }
     if (typeof settings.onboardingCompleted !== 'boolean') {
       settings.onboardingCompleted = Boolean(
         settings.currentUserName?.trim() && settings.currentUserPhone?.trim()
@@ -96,9 +103,10 @@ export function resetAppState(): AppState {
   return empty;
 }
 
-export async function fetchServerHealth(): Promise<ServerHealthInfo | null> {
+export async function fetchServerHealth(baseUrl?: string): Promise<ServerHealthInfo | null> {
   try {
-    const res = await fetch('/api/health');
+    const apiBase = resolveApiBaseUrl(baseUrl);
+    const res = await fetch(`${apiBase}/api/health`);
     if (!res.ok) return null;
     return (await res.json()) as ServerHealthInfo;
   } catch {
@@ -109,11 +117,16 @@ export async function fetchServerHealth(): Promise<ServerHealthInfo | null> {
 export async function createServerSession(params: {
   displayName?: string;
   passcode?: string;
+  baseUrl?: string;
 }): Promise<{ token: string; session: ServerSessionInfo }> {
-  const res = await fetch('/api/sessions', {
+  const apiBase = resolveApiBaseUrl(params.baseUrl);
+  const res = await fetch(`${apiBase}/api/sessions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(params),
+    body: JSON.stringify({
+      displayName: params.displayName,
+      passcode: params.passcode,
+    }),
   });
   if (!res.ok) {
     throw new Error('No se pudo iniciar la sesión en el servidor.');
@@ -122,9 +135,13 @@ export async function createServerSession(params: {
   return { token: data.token, session: data.session };
 }
 
-export async function verifyServerSession(token: string): Promise<ServerSessionInfo | null> {
+export async function verifyServerSession(
+  token: string,
+  baseUrl?: string
+): Promise<ServerSessionInfo | null> {
   try {
-    const res = await fetch('/api/sessions/me', {
+    const apiBase = resolveApiBaseUrl(baseUrl);
+    const res = await fetch(`${apiBase}/api/sessions/me`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (!res.ok) return null;
@@ -135,9 +152,10 @@ export async function verifyServerSession(token: string): Promise<ServerSessionI
   }
 }
 
-export async function revokeServerSession(token: string): Promise<void> {
+export async function revokeServerSession(token: string, baseUrl?: string): Promise<void> {
   try {
-    await fetch('/api/sessions/me', {
+    const apiBase = resolveApiBaseUrl(baseUrl);
+    await fetch(`${apiBase}/api/sessions/me`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${token}` },
     });
