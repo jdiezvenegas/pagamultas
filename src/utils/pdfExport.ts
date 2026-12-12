@@ -14,13 +14,116 @@ export const MONTHLY_COLUMN_LABELS: Record<MonthlyColumnKey, string> = {
   netImpact: 'Diferencia',
 };
 
-export async function exportMonthlyPdf(params: {
+export interface GeneratedMonthlyPdf {
+  blob: Blob;
+  file: File;
+  blobUrl: string;
+  fileName: string;
+  whatsappText: string;
+  whatsappUrl: string;
+}
+
+export function buildMonthlyWhatsAppSummary(params: {
   monthLabel: string;
   summary: MonthlySummary;
   visibleColumns: MonthlyColumnKey[];
   currency: CurrencyCode;
   userName: string;
-}): Promise<void> {
+}): string {
+  const { monthLabel, summary, visibleColumns, currency, userName } = params;
+  const cols =
+    visibleColumns.length > 0
+      ? visibleColumns
+      : (['date', 'title', 'totalTicket', 'myShare'] as MonthlyColumnKey[]);
+
+  const lines: string[] = [
+    `*CuotaClara — Saldo mensual (${monthLabel})*`,
+    `Titular: ${userName || 'Usuario'} · Moneda: ${currency}`,
+    '',
+    `• Tu gasto real (tu parte): ${formatMoney(summary.totalRealShare, currency)}`,
+    `• Total adelantado en caja: ${formatMoney(summary.totalPaidOutOfPocket, currency)}`,
+    `• Bizums recibidos: +${formatMoney(summary.totalBizumsReceived, currency)}`,
+    `• Balance pendiente: ${summary.netMonthlyBalance >= 0 ? '+' : ''}${formatMoney(summary.netMonthlyBalance, currency)}`,
+  ];
+
+  if (summary.rows.length > 0) {
+    lines.push('', '*Detalle del mes:*');
+    const maxRows = 25;
+    for (const row of summary.rows.slice(0, maxRows)) {
+      const parts: string[] = [];
+      if (cols.includes('date')) parts.push(row.date);
+      if (cols.includes('title')) parts.push(row.title);
+      if (cols.includes('group')) parts.push(`[${row.groupName}]`);
+      if (cols.includes('totalTicket')) parts.push(`Ticket ${formatMoney(row.totalTicket, currency)}`);
+      if (cols.includes('myShare')) parts.push(`Tu parte ${formatMoney(row.myShare, currency)}`);
+      if (cols.includes('netImpact')) {
+        parts.push(
+          `Dif ${row.netImpact >= 0 ? '+' : ''}${formatMoney(row.netImpact, currency)}`
+        );
+      }
+      lines.push(`- ${parts.join(' · ')}`);
+    }
+    if (summary.rows.length > maxRows) {
+      lines.push(`... y ${summary.rows.length - maxRows} movimientos más en el PDF.`);
+    }
+  } else {
+    lines.push('', `Sin gastos registrados en ${monthLabel}.`);
+  }
+
+  return lines.join('\n');
+}
+
+export function buildMonthlyWhatsAppUrl(params: {
+  monthLabel: string;
+  summary: MonthlySummary;
+  visibleColumns: MonthlyColumnKey[];
+  currency: CurrencyCode;
+  userName: string;
+}): { text: string; whatsappUrl: string } {
+  const text = buildMonthlyWhatsAppSummary(params);
+  return {
+    text,
+    whatsappUrl: `https://wa.me/?text=${encodeURIComponent(text)}`,
+  };
+}
+
+export function canSharePdfFile(file?: File): boolean {
+  if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') {
+    return false;
+  }
+  if (typeof navigator.canShare !== 'function') {
+    return false;
+  }
+  try {
+    const probe =
+      file ??
+      new File(['%PDF-1.4'], 'cuotaclara-test.pdf', {
+        type: 'application/pdf',
+      });
+    return navigator.canShare({ files: [probe] });
+  } catch {
+    return false;
+  }
+}
+
+export function triggerBlobDownload(blobUrl: string, fileName: string): void {
+  const a = document.createElement('a');
+  a.href = blobUrl;
+  a.download = fileName;
+  a.rel = 'noopener';
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
+export async function createMonthlyPdfArtifact(params: {
+  monthLabel: string;
+  summary: MonthlySummary;
+  visibleColumns: MonthlyColumnKey[];
+  currency: CurrencyCode;
+  userName: string;
+}): Promise<GeneratedMonthlyPdf> {
   const { default: jsPDF } = await import('jspdf');
   const { default: autoTable } = await import('jspdf-autotable');
 
@@ -35,7 +138,6 @@ export async function exportMonthlyPdf(params: {
   doc.setTextColor(71, 85, 105);
   doc.text(`Titular: ${userName}   ·   Moneda base: ${currency}`, 40, 64);
 
-  // Summary block
   doc.setFontSize(10);
   doc.setTextColor(15, 23, 42);
   const kpis = [
@@ -46,7 +148,10 @@ export async function exportMonthlyPdf(params: {
   ];
   doc.text(kpis.join('    |    '), 40, 88);
 
-  const cols = visibleColumns.length > 0 ? visibleColumns : (['date', 'title', 'totalTicket', 'myShare'] as MonthlyColumnKey[]);
+  const cols =
+    visibleColumns.length > 0
+      ? visibleColumns
+      : (['date', 'title', 'totalTicket', 'myShare'] as MonthlyColumnKey[]);
   const head = [cols.map((c) => MONTHLY_COLUMN_LABELS[c])];
 
   const body = summary.rows.map((row) =>
@@ -92,7 +197,32 @@ export async function exportMonthlyPdf(params: {
   });
 
   const safeFile = monthLabel.toLowerCase().replace(/[^a-z0-9-_]/g, '-');
-  doc.save(`cuotaclara-saldo-${safeFile}.pdf`);
+  const fileName = `cuotaclara-saldo-${safeFile}.pdf`;
+  const blob = doc.output('blob');
+  const file = new File([blob], fileName, { type: 'application/pdf' });
+  const blobUrl = URL.createObjectURL(blob);
+  const wa = buildMonthlyWhatsAppUrl(params);
+
+  return {
+    blob,
+    file,
+    blobUrl,
+    fileName,
+    whatsappText: wa.text,
+    whatsappUrl: wa.whatsappUrl,
+  };
+}
+
+export async function exportMonthlyPdf(params: {
+  monthLabel: string;
+  summary: MonthlySummary;
+  visibleColumns: MonthlyColumnKey[];
+  currency: CurrencyCode;
+  userName: string;
+}): Promise<GeneratedMonthlyPdf> {
+  const artifact = await createMonthlyPdfArtifact(params);
+  triggerBlobDownload(artifact.blobUrl, artifact.fileName);
+  return artifact;
 }
 
 export function exportMonthlyCsv(params: {
@@ -102,7 +232,10 @@ export function exportMonthlyCsv(params: {
   currency: CurrencyCode;
 }): void {
   const { monthLabel, summary, visibleColumns, currency } = params;
-  const cols = visibleColumns.length > 0 ? visibleColumns : (['date', 'title', 'totalTicket', 'myShare'] as MonthlyColumnKey[]);
+  const cols =
+    visibleColumns.length > 0
+      ? visibleColumns
+      : (['date', 'title', 'totalTicket', 'myShare'] as MonthlyColumnKey[]);
   const header = cols.map((c) => `"${MONTHLY_COLUMN_LABELS[c]}"`).join(',');
 
   const lines = summary.rows.map((row) =>
@@ -143,9 +276,6 @@ export function exportMonthlyCsv(params: {
   const csv = [header, ...lines].join('\n');
   const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `cuotaclara-saldo-${monthLabel}-${currency}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+  triggerBlobDownload(url, `cuotaclara-saldo-${monthLabel}-${currency}.csv`);
+  setTimeout(() => URL.revokeObjectURL(url), 15000);
 }

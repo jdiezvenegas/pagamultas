@@ -446,7 +446,7 @@ export default function App() {
             referrerPolicy="no-referrer"
             className="w-8 h-8 rounded-lg object-cover shrink-0 border border-slate-200 dark:border-slate-700"
           />
-          <span>CuotaClara</span>
+          <span>Pagamultas</span>
         </button>
 
         <nav

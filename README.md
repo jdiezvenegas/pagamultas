@@ -13,3 +13,12 @@ docker compose -f docker/docker-compose.yml --env-file docker/.env --profile tun
 ```
 
 Consulta [`docker/README.md`](./docker/README.md) para la opción alternativa **HTTPS en puerto TCP 8443 + DuckDNS**, exportación de la imagen Docker y configuración de la dirección pública en Web, APK y códigos QR.
+
+## Compilar el APK Android
+
+```bash
+# Opcional: exporta la URL pública antes de compilar si quieres que venga preconfigurada
+# export VITE_PUBLIC_SERVER_URL="https://cuentas.tudominio.com"
+./build-apk.sh
+```
+

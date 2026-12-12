@@ -12,4 +12,7 @@ coverage/
 data/
 docker/images/*.tar
 docker/images/*.tar.gz
+*.apk
+android/
+
 
