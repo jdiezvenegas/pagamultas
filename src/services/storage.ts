@@ -1,6 +1,43 @@
-import { createEmptyState } from '../data/seedData';
 import type { AppState } from '../types/finance';
-import { normalizePublicServerUrl, resolveApiBaseUrl } from '../utils/serverUrl';
+import {
+  getDefaultPublicServerUrl,
+  normalizePublicServerUrl,
+  resolveApiBaseUrl,
+} from '../utils/serverUrl';
+
+export function createEmptyState(): AppState {
+  return {
+    activeGroupId: '',
+    activeViewerByGroup: {},
+    settings: {
+      theme: 'dark',
+      defaultCurrency: 'EUR',
+      currentUserName: '',
+      currentUserPhone: '',
+      onboardingCompleted: false,
+      retentionMonths: 2,
+      publicServerUrl: getDefaultPublicServerUrl(),
+      groupByFamily: false,
+      lock: {
+        enabled: false,
+        method: 'none',
+      },
+      visibleMonthlyColumns: [
+        'date',
+        'title',
+        'category',
+        'group',
+        'paidBy',
+        'totalTicket',
+        'myShare',
+        'netImpact',
+      ],
+    },
+    groups: [],
+    expenses: [],
+    settlements: [],
+  };
+}
 
 const STORAGE_KEY = 'cuotaclara_state_v2';
 

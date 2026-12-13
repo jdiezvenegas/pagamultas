@@ -9,7 +9,7 @@ coverage/
 !docker/.env.example
 .playwright-cli/
 .aistudio/
-data/
+/data/
 docker/images/*.tar
 docker/images/*.tar.gz
 *.apk
