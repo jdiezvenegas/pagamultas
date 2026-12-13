@@ -15,7 +15,7 @@ interface QrSplitModalProps {
   publicServerUrl?: string;
   incomingSession?: QuickQrSession | null;
   onClose: () => void;
-  onAddManualMember: (name: string) => Member;
+  onAddManualMember: (name: string, phone?: string) => Member;
   onSaveSplitExpense: (expense: Expense) => void;
 }
 
@@ -40,6 +40,7 @@ export const QrSplitModal: React.FC<QrSplitModalProps> = ({
     incomingSession?.participantIds ?? group.members.map((m) => m.id)
   );
   const [newFriendName, setNewFriendName] = useState('');
+  const [newFriendPhone, setNewFriendPhone] = useState('');
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
   const [scanInput, setScanInput] = useState('');
@@ -117,10 +118,12 @@ export const QrSplitModal: React.FC<QrSplitModalProps> = ({
   const handleAddFriend = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = newFriendName.trim();
+    const cleanPhone = newFriendPhone.trim();
     if (!clean) return;
-    const created = onAddManualMember(clean);
+    const created = onAddManualMember(clean, cleanPhone || undefined);
     setParticipantIds((prev) => Array.from(new Set([...prev, created.id])));
     setNewFriendName('');
+    setNewFriendPhone('');
   };
 
   const handleCopyUrl = () => {
@@ -438,19 +441,27 @@ export const QrSplitModal: React.FC<QrSplitModalProps> = ({
               </div>
             </div>
 
-            {/* Add person manually */}
-            <form onSubmit={handleAddFriend} className="flex gap-2">
+            {/* Add person manually (Name + Phone) */}
+            <form onSubmit={handleAddFriend} className="grid grid-cols-1 sm:grid-cols-12 gap-2">
               <input
                 type="text"
                 aria-label="Añadir nueva persona a mano"
                 value={newFriendName}
                 onChange={(e) => setNewFriendName(e.target.value)}
-                placeholder="Añadir amigo a mano (ej. Javier)..."
-                className="flex-1 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                placeholder="Nombre (ej. Javier)"
+                className="sm:col-span-5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+              />
+              <input
+                type="tel"
+                aria-label="Teléfono de la persona"
+                value={newFriendPhone}
+                onChange={(e) => setNewFriendPhone(e.target.value)}
+                placeholder="Teléfono (opcional)"
+                className="sm:col-span-4 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
               />
               <button
                 type="submit"
-                className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1.5 whitespace-nowrap"
+                className="sm:col-span-3 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center gap-1.5 whitespace-nowrap"
               >
                 <UserPlus className="w-3.5 h-3.5" />
                 Añadir

@@ -130,3 +130,105 @@ export class ActiveSessionStore {
     };
   }
 }
+
+export interface RegisteredEventAttendee {
+  id: string;
+  name: string;
+  phone?: string;
+  registeredAt: string;
+}
+
+interface InternalEventBucket {
+  expiresAtMs: number;
+  attendees: RegisteredEventAttendee[];
+}
+
+export class ActiveEventRegistry {
+  private readonly events = new Map<string, InternalEventBucket>();
+  private readonly ttlMs: number;
+
+  constructor(ttlMs: number = 24 * 60 * 60 * 1000) {
+    this.ttlMs = Math.max(1000, ttlMs);
+  }
+
+  public registerAttendee(
+    eventId: string,
+    input: { name: string; phone?: string },
+    nowMs: number = Date.now()
+  ): { attendee: RegisteredEventAttendee; attendees: RegisteredEventAttendee[] } {
+    this.pruneExpired(nowMs);
+    const cleanEventId = eventId.trim();
+    const cleanName = input.name.trim().slice(0, 60);
+    const cleanPhone = (input.phone ?? '').trim().slice(0, 30);
+
+    let bucket = this.events.get(cleanEventId);
+    if (!bucket || bucket.expiresAtMs <= nowMs) {
+      bucket = {
+        expiresAtMs: nowMs + this.ttlMs,
+        attendees: [],
+      };
+      this.events.set(cleanEventId, bucket);
+    } else {
+      bucket.expiresAtMs = nowMs + this.ttlMs;
+    }
+
+    const existing = bucket.attendees.find((a) => {
+      if (cleanPhone && a.phone) {
+        return a.phone.replace(/\s+/g, '') === cleanPhone.replace(/\s+/g, '');
+      }
+      return a.name.toLowerCase() === cleanName.toLowerCase();
+    });
+
+    if (existing) {
+      existing.name = cleanName || existing.name;
+      if (cleanPhone) existing.phone = cleanPhone;
+      return {
+        attendee: existing,
+        attendees: [...bucket.attendees],
+      };
+    }
+
+    if (bucket.attendees.length >= 100) {
+      return {
+        attendee: bucket.attendees[bucket.attendees.length - 1],
+        attendees: [...bucket.attendees],
+      };
+    }
+
+    const attendee: RegisteredEventAttendee = {
+      id: `att-${crypto.randomBytes(6).toString('hex')}`,
+      name: cleanName,
+      ...(cleanPhone ? { phone: cleanPhone } : {}),
+      registeredAt: new Date(nowMs).toISOString(),
+    };
+    bucket.attendees.push(attendee);
+    return {
+      attendee,
+      attendees: [...bucket.attendees],
+    };
+  }
+
+  public getAttendees(
+    eventId: string,
+    nowMs: number = Date.now()
+  ): RegisteredEventAttendee[] {
+    this.pruneExpired(nowMs);
+    const bucket = this.events.get(eventId.trim());
+    if (!bucket || bucket.expiresAtMs <= nowMs) {
+      return [];
+    }
+    return [...bucket.attendees];
+  }
+
+  public pruneExpired(nowMs: number = Date.now()): number {
+    let removed = 0;
+    for (const [id, bucket] of this.events.entries()) {
+      if (bucket.expiresAtMs <= nowMs) {
+        this.events.delete(id);
+        removed += 1;
+      }
+    }
+    return removed;
+  }
+}
+

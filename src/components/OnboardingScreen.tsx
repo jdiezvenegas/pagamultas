@@ -168,7 +168,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
                   setError(null);
                   setServerUrl(e.target.value);
                 }}
-                placeholder="https://cuentas.tudominio.com"
+                placeholder="https://cuentas.aescote.es"
                 className="w-full pl-9 pr-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-600"
               />
             </div>

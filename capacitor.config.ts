@@ -2,7 +2,8 @@
 // Permite compilar el APK apuntando al servidor remoto configurado (Cloudflare Tunnel o HTTPS :8443)
 // o sobrescribirlo dinámicamente desde Ajustes / Onboarding dentro de la app.
 
-const publicServerUrl = (process.env.VITE_PUBLIC_SERVER_URL || '').trim();
+const publicServerUrl =
+  (process.env.VITE_PUBLIC_SERVER_URL || '').trim() || 'https://cuentas.aescote.es';
 
 const config = {
   appId: 'com.pagamultas.cuotaclara',

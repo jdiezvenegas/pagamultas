@@ -1,3 +1,5 @@
+export const DEFAULT_PUBLIC_SERVER_URL = 'https://cuentas.aescote.es';
+
 /**
  * Validates and normalizes a public server base URL (e.g. Cloudflare Tunnel or https://domain:8443).
  * Rejects non-HTTP(S) schemes such as javascript: or data:.
@@ -18,7 +20,7 @@ export function normalizePublicServerUrl(raw?: string): string {
 
 export function getDefaultPublicServerUrl(): string {
   const metaEnv = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
-  return normalizePublicServerUrl(metaEnv?.VITE_PUBLIC_SERVER_URL);
+  return normalizePublicServerUrl(metaEnv?.VITE_PUBLIC_SERVER_URL) || DEFAULT_PUBLIC_SERVER_URL;
 }
 
 function isPackagedMobileShell(): boolean {

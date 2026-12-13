@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { ActiveSessionStore } from './server/sessions.ts';
+import { ActiveEventRegistry, ActiveSessionStore } from './server/sessions.ts';
 
 dotenv.config();
 
@@ -15,7 +15,8 @@ const SERVER_PASSCODE = (process.env.SERVER_PASSCODE || '').trim();
 const SESSION_TTL_HOURS = Math.max(1, Number(process.env.SESSION_TTL_HOURS || 24));
 const SESSION_SECRET =
   (process.env.SESSION_SECRET || '').trim() || crypto.randomBytes(32).toString('hex');
-const PUBLIC_SERVER_URL = (process.env.PUBLIC_SERVER_URL || '').trim();
+const PUBLIC_SERVER_URL =
+  (process.env.PUBLIC_SERVER_URL || '').trim() || 'https://cuentas.aescote.es';
 
 function buildAllowedOrigins(): Set<string> {
   const origins = new Set<string>([
@@ -55,6 +56,7 @@ const sessionStore = new ActiveSessionStore({
   signingSecret: SESSION_SECRET,
   ttlMs: SESSION_TTL_HOURS * 60 * 60 * 1000,
 });
+const eventRegistry = new ActiveEventRegistry(SESSION_TTL_HOURS * 60 * 60 * 1000);
 
 function constantTimeMatch(input: string, expected: string): boolean {
   const h1 = crypto.createHash('sha256').update(input).digest();
@@ -186,8 +188,39 @@ async function startServer(): Promise<void> {
     res.json({ ok: true, active: false });
   });
 
+  app.post('/api/events/:eventId/register', (req: Request, res: Response) => {
+    const eventId = String(req.params.eventId || '').trim();
+    if (!/^[a-zA-Z0-9_-]{3,80}$/.test(eventId)) {
+      res.status(400).json({ error: 'Identificador de evento no válido.' });
+      return;
+    }
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    const phone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
+    if (name.length < 2) {
+      res.status(400).json({ error: 'Introduce tu nombre para registrarte en el evento.' });
+      return;
+    }
+    const result = eventRegistry.registerAttendee(eventId, { name, phone });
+    res.status(201).json({
+      ok: true,
+      attendee: result.attendee,
+      attendees: result.attendees,
+    });
+  });
+
+  app.get('/api/events/:eventId/registrations', (req: Request, res: Response) => {
+    const eventId = String(req.params.eventId || '').trim();
+    if (!/^[a-zA-Z0-9_-]{3,80}$/.test(eventId)) {
+      res.status(400).json({ error: 'Identificador de evento no válido.' });
+      return;
+    }
+    const attendees = eventRegistry.getAttendees(eventId);
+    res.json({ ok: true, attendees });
+  });
+
   const cleanupInterval = setInterval(() => {
     sessionStore.pruneExpired();
+    eventRegistry.pruneExpired();
   }, 30 * 60 * 1000);
   cleanupInterval.unref();
 

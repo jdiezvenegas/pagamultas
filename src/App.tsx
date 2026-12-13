@@ -11,12 +11,13 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
+import { EventJoinModal } from './components/EventJoinModal';
 import { ExpenseModal } from './components/ExpenseModal';
 import { GroupModal } from './components/GroupModal';
 import { LedgerView } from './components/LedgerView';
 import { LockScreen } from './components/LockScreen';
 import { MonthlyView } from './components/MonthlyView';
-import { OnboardingScreen } from './components/OnboardingScreen';
+import { NewExpenseView } from './components/NewExpenseView';
 import { OverviewView } from './components/OverviewView';
 import { PaymentConfirmModal } from './components/PaymentConfirmModal';
 import { QrSplitModal } from './components/QrSplitModal';
@@ -50,11 +51,11 @@ import {
   type PaymentLinkPayload,
 } from './utils/shareLinks';
 
-type ActiveTab = 'overview' | 'ledger' | 'monthly' | 'chat' | 'settings';
+type ActiveTab = 'new-expense' | 'overview' | 'ledger' | 'monthly' | 'chat' | 'settings';
 
 export default function App() {
   const [state, setState] = useState<AppState>(() => loadAppState());
-  const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
+  const [activeTab, setActiveTab] = useState<ActiveTab>('new-expense');
   const [isUnlocked, setIsUnlocked] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
@@ -82,6 +83,7 @@ export default function App() {
   }>({});
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [incomingQrSession, setIncomingQrSession] = useState<QuickQrSession | null>(null);
+  const [joiningQrSession, setJoiningQrSession] = useState<QuickQrSession | null>(null);
   const [incomingPayPayload, setIncomingPayPayload] = useState<PaymentLinkPayload | null>(
     null
   );
@@ -147,8 +149,7 @@ export default function App() {
     if (joinToken) {
       const session = decodeQrJoinToken(joinToken);
       if (session) {
-        setIncomingQrSession(session);
-        setQrModalOpen(true);
+        setJoiningQrSession(session);
       }
     }
     const payToken = params.get('pay');
@@ -188,48 +189,6 @@ export default function App() {
       <LockScreen
         config={state.settings.lock}
         onUnlock={() => setIsUnlocked(true)}
-      />
-    );
-  }
-
-  // 2. Mandatory initial profile setup (Name + Phone) when not yet completed
-  const needsOnboarding =
-    !state.settings.onboardingCompleted ||
-    !state.settings.currentUserName.trim() ||
-    !state.settings.currentUserPhone.trim();
-
-  if (needsOnboarding) {
-    return (
-      <OnboardingScreen
-        initialName={state.settings.currentUserName}
-        initialPhone={state.settings.currentUserPhone}
-        initialPublicServerUrl={state.settings.publicServerUrl}
-        requiresServerPasscode={Boolean(serverHealth?.requiresPasscode)}
-        onComplete={async ({ name, phone, publicServerUrl, passcode }) => {
-          const targetBaseUrl = publicServerUrl || state.settings.publicServerUrl;
-          const health = await fetchServerHealth(targetBaseUrl);
-          if (health?.ok) {
-            setServerHealth(health);
-            const created = await createServerSession({
-              displayName: name,
-              passcode,
-              baseUrl: targetBaseUrl,
-            });
-            setSessionToken(created.token);
-            setServerSession(created.session);
-          }
-
-          setState((prev) => ({
-            ...prev,
-            settings: {
-              ...prev.settings,
-              currentUserName: name,
-              currentUserPhone: phone,
-              publicServerUrl,
-              onboardingCompleted: true,
-            },
-          }));
-        }}
       />
     );
   }
@@ -280,21 +239,31 @@ export default function App() {
     });
   };
 
-  const handleAddManualMemberToActiveGroup = (name: string): Member | null => {
-    if (!activeGroup) return null;
+  const handleAddMemberToGroup = (
+    groupId: string,
+    name: string,
+    phone?: string
+  ): Member => {
     const newMember: Member = {
       id: `m-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
       name,
+      ...(phone?.trim() ? { phone: phone.trim() } : {}),
     };
     setState((prev) => ({
       ...prev,
       groups: prev.groups.map((g) =>
-        g.id === activeGroup.id
-          ? { ...g, members: [...g.members, newMember] }
-          : g
+        g.id === groupId ? { ...g, members: [...g.members, newMember] } : g
       ),
     }));
     return newMember;
+  };
+
+  const handleAddManualMemberToActiveGroup = (
+    name: string,
+    phone?: string
+  ): Member | null => {
+    if (!activeGroup) return null;
+    return handleAddMemberToGroup(activeGroup.id, name, phone);
   };
 
   const handleUpdateSettings = (partial: Partial<AppSettings>) => {
@@ -373,7 +342,7 @@ export default function App() {
     }
     const fresh = resetAppState();
     setState(fresh);
-    setActiveTab('overview');
+    setActiveTab('new-expense');
   };
 
   const handleStartServerSession = async (passcode?: string) => {
@@ -395,6 +364,7 @@ export default function App() {
   };
 
   const NAV_ITEMS: Array<{ id: ActiveTab; label: string }> = [
+    { id: 'new-expense', label: 'Nuevo Gasto' },
     { id: 'overview', label: 'Resumen' },
     { id: 'ledger', label: 'Gastos e Ingresos' },
     { id: 'monthly', label: 'Saldo Mensual' },
@@ -437,7 +407,7 @@ export default function App() {
       <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-6 py-3.5 flex items-center justify-between gap-8">
         <button
           type="button"
-          onClick={() => setActiveTab('overview')}
+          onClick={() => setActiveTab('new-expense')}
           className="flex items-center gap-2.5 text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0 font-display"
         >
           <img
@@ -473,13 +443,10 @@ export default function App() {
         </nav>
 
         <div className="shrink-0">
-          {activeGroup ? (
+          {activeTab !== 'new-expense' ? (
             <button
               type="button"
-              onClick={() => {
-                setEditingExpense(null);
-                setExpenseModalOpen(true);
-              }}
+              onClick={() => setActiveTab('new-expense')}
               className="py-2 px-4 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-sm font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
             >
               <Plus className="w-4 h-4" />
@@ -492,7 +459,7 @@ export default function App() {
                 setEditingGroup(null);
                 setGroupModalOpen(true);
               }}
-              className="py-2 px-4 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-sm font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              className="py-2 px-4 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 text-sm font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
             >
               <Plus className="w-4 h-4" />
               Nuevo Grupo
@@ -717,6 +684,28 @@ export default function App() {
 
         {/* Main Content Viewport */}
         <main className="order-1 lg:order-2 flex-1 min-w-0">
+          {activeTab === 'new-expense' && (
+            <NewExpenseView
+              groups={state.groups}
+              activeGroup={activeGroup}
+              currentUserName={state.settings.currentUserName}
+              currentUserPhone={state.settings.currentUserPhone}
+              defaultCurrency={state.settings.defaultCurrency}
+              publicServerUrl={state.settings.publicServerUrl}
+              onUpdateProfile={handleUpdateProfile}
+              onUpdateServerUrl={(url) =>
+                handleUpdateSettings({ publicServerUrl: url })
+              }
+              onSelectGroup={(groupId) =>
+                setState((prev) => ({ ...prev, activeGroupId: groupId }))
+              }
+              onSaveGroup={handleSaveGroup}
+              onAddMemberToGroup={handleAddMemberToGroup}
+              onSaveExpense={handleSaveExpense}
+              onOpenOverview={() => setActiveTab('overview')}
+            />
+          )}
+
           {activeTab === 'overview' &&
             (activeGroup ? (
               <OverviewView
@@ -869,16 +858,92 @@ export default function App() {
               setQrModalOpen(false);
               setIncomingQrSession(null);
             }}
-            onAddManualMember={(name) =>
-              handleAddManualMemberToActiveGroup(name) ?? {
+            onAddManualMember={(name, phone) =>
+              handleAddManualMemberToActiveGroup(name, phone) ?? {
                 id: `m-${Date.now()}`,
                 name,
+                ...(phone?.trim() ? { phone: phone.trim() } : {}),
               }
             }
             onSaveSplitExpense={handleSaveExpense}
           />
         </>
       )}
+
+      <EventJoinModal
+        session={joiningQrSession}
+        publicServerUrl={state.settings.publicServerUrl}
+        initialName={state.settings.currentUserName}
+        initialPhone={state.settings.currentUserPhone}
+        onClose={() => {
+          setJoiningQrSession(null);
+          if (typeof window !== 'undefined' && window.history.replaceState) {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('join');
+            window.history.replaceState({}, '', url.toString());
+          }
+        }}
+        onJoinedLocally={({ session, name, phone }) => {
+          handleUpdateProfile(name, phone);
+          setState((prev) => {
+            const exists = prev.groups.some((g) => g.id === session.groupId);
+            if (exists) {
+              return {
+                ...prev,
+                activeGroupId: session.groupId,
+                groups: prev.groups.map((g) => {
+                  if (g.id !== session.groupId) return g;
+                  const already = g.members.some(
+                    (m) => m.name.trim().toLowerCase() === name.toLowerCase()
+                  );
+                  if (already) return g;
+                  return {
+                    ...g,
+                    members: [
+                      ...g.members,
+                      {
+                        id: `m-${Date.now()}`,
+                        name,
+                        ...(phone ? { phone } : {}),
+                        isCurrentUser: true,
+                      },
+                    ],
+                  };
+                }),
+              };
+            }
+
+            const newMembers: Member[] = [];
+            if (session.hostName) {
+              newMembers.push({
+                id: session.hostId || 'm-host',
+                name: session.hostName,
+                ...(session.hostPhone ? { phone: session.hostPhone } : {}),
+              });
+            }
+            newMembers.push({
+              id: `m-self-${Date.now()}`,
+              name,
+              ...(phone ? { phone } : {}),
+              isCurrentUser: true,
+            });
+            const joinedGroup: Group = {
+              id: session.groupId,
+              name: session.groupName || session.title || 'Evento QR',
+              type: 'friends',
+              currency: session.currency,
+              members: newMembers,
+              families: [],
+              createdAt: new Date().toISOString(),
+            };
+            return {
+              ...prev,
+              activeGroupId: joinedGroup.id,
+              groups: [...prev.groups, joinedGroup],
+            };
+          });
+        }}
+      />
 
       <PaymentConfirmModal
         payload={incomingPayPayload}

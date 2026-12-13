@@ -16,7 +16,11 @@ import type { ServerHealthInfo, ServerSessionInfo } from '../services/storage';
 import type { AppSettings, AppState, CurrencyCode, Group, LockMethod } from '../types/finance';
 import { CURRENCY_LIST } from '../utils/currency';
 import { countExpiredLocalRecords } from '../utils/retention';
-import { normalizePublicServerUrl, resolveShareOrigin } from '../utils/serverUrl';
+import {
+  DEFAULT_PUBLIC_SERVER_URL,
+  normalizePublicServerUrl,
+  resolveShareOrigin,
+} from '../utils/serverUrl';
 
 interface SettingsViewProps {
   state: AppState;
@@ -651,8 +655,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             e.preventDefault();
             const raw = publicUrlDraft.trim();
             if (!raw) {
-              onUpdateSettings({ publicServerUrl: '' });
-              setPublicUrlMessage('Dirección pública restablecida al dominio actual.');
+              setPublicUrlDraft(DEFAULT_PUBLIC_SERVER_URL);
+              onUpdateSettings({ publicServerUrl: DEFAULT_PUBLIC_SERVER_URL });
+              setPublicUrlMessage(`Dirección pública restablecida a ${DEFAULT_PUBLIC_SERVER_URL}.`);
               return;
             }
             const normalized = normalizePublicServerUrl(raw);
@@ -682,7 +687,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 setPublicUrlMessage(null);
                 setPublicUrlDraft(e.target.value);
               }}
-              placeholder="https://cuentas.tudominio.com o https://mi-casa.duckdns.org:8443"
+              placeholder="https://cuentas.aescote.es o https://mi-casa.duckdns.org:8443"
               className="flex-1 min-w-[240px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
             />
             <button

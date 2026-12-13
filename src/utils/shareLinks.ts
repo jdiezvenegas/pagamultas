@@ -32,7 +32,9 @@ function fromBase64Url(token: string): string {
 }
 
 export function encodeQrJoinUrl(session: QuickQrSession, origin?: string): string {
-  const base = origin || (typeof window !== 'undefined' ? window.location.origin : 'https://cuotaclara.app');
+  const base =
+    origin ||
+    (typeof window !== 'undefined' ? window.location.origin : 'https://cuentas.aescote.es');
   const token = toBase64Url(JSON.stringify(session));
   return `${base}/?join=${token}`;
 }
@@ -54,8 +56,50 @@ export function decodeQrJoinToken(rawInput: string): QuickQrSession | null {
   }
 }
 
+export interface AttendeeCheckinPayload {
+  eventId: string;
+  name: string;
+  phone?: string;
+}
+
+export function encodeAttendeeCheckinUrl(
+  payload: AttendeeCheckinPayload,
+  origin?: string
+): string {
+  const base =
+    origin ||
+    (typeof window !== 'undefined' ? window.location.origin : 'https://cuentas.aescote.es');
+  const token = toBase64Url(JSON.stringify(payload));
+  return `${base}/?checkin=${token}`;
+}
+
+export function decodeAttendeeCheckinToken(rawInput: string): AttendeeCheckinPayload | null {
+  try {
+    let token = rawInput.trim();
+    if (token.includes('checkin=')) {
+      const url = new URL(token);
+      token = url.searchParams.get('checkin') ?? token;
+    }
+    const parsed = JSON.parse(fromBase64Url(token));
+    if (parsed && typeof parsed.eventId === 'string' && typeof parsed.name === 'string') {
+      return {
+        eventId: parsed.eventId,
+        name: parsed.name.trim(),
+        ...(typeof parsed.phone === 'string' && parsed.phone.trim()
+          ? { phone: parsed.phone.trim() }
+          : {}),
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export function encodePaymentLink(payload: PaymentLinkPayload, origin?: string): string {
-  const base = origin || (typeof window !== 'undefined' ? window.location.origin : 'https://cuotaclara.app');
+  const base =
+    origin ||
+    (typeof window !== 'undefined' ? window.location.origin : 'https://cuentas.aescote.es');
   const token = toBase64Url(JSON.stringify(payload));
   return `${base}/?pay=${token}`;
 }
@@ -71,3 +115,4 @@ export function decodePaymentToken(token: string): PaymentLinkPayload | null {
     return null;
   }
 }
+

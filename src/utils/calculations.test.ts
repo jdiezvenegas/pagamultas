@@ -18,12 +18,19 @@ import {
 } from './retention';
 import { parseChatCommand } from './smartChatParser';
 import {
+  decodeAttendeeCheckinToken,
   decodePaymentToken,
   decodeQrJoinToken,
+  encodeAttendeeCheckinUrl,
   encodePaymentLink,
   encodeQrJoinUrl,
 } from './shareLinks';
-import { normalizePublicServerUrl, resolveShareOrigin } from './serverUrl';
+import {
+  DEFAULT_PUBLIC_SERVER_URL,
+  getDefaultPublicServerUrl,
+  normalizePublicServerUrl,
+  resolveShareOrigin,
+} from './serverUrl';
 
 function createTestFixtureState(): AppState {
   return {
@@ -334,11 +341,28 @@ test('local retention computes cutoff date and prunes old expenses and settlemen
   assert.equal(pruned.prunedState.expenses.length, 3);
 });
 
-test('public server URL normalizer rejects unsafe schemes and preserves port 8443', () => {
+test('public server URL defaults to https://cuentas.aescote.es and normalizer rejects unsafe schemes', () => {
+  assert.equal(DEFAULT_PUBLIC_SERVER_URL, 'https://cuentas.aescote.es');
+  assert.equal(getDefaultPublicServerUrl(), 'https://cuentas.aescote.es');
+  assert.equal(resolveShareOrigin(''), 'https://cuentas.aescote.es');
   assert.equal(normalizePublicServerUrl('https://cuentas.ejemplo.com/ruta'), 'https://cuentas.ejemplo.com');
   assert.equal(normalizePublicServerUrl('https://mi-casa.duckdns.org:8443/'), 'https://mi-casa.duckdns.org:8443');
   assert.equal(normalizePublicServerUrl('javascript:alert(1)'), '');
   assert.equal(normalizePublicServerUrl('data:text/html,hi'), '');
   assert.equal(resolveShareOrigin('https://mi-casa.duckdns.org:8443/'), 'https://mi-casa.duckdns.org:8443');
 });
+
+test('attendee QR check-in round-trips name and phone cleanly', () => {
+  const url = encodeAttendeeCheckinUrl(
+    { eventId: 'evt-bar-1', name: 'Carlos', phone: '655443322' },
+    'https://cuentas.aescote.es'
+  );
+  assert.ok(url.startsWith('https://cuentas.aescote.es/?checkin='));
+  const decoded = decodeAttendeeCheckinToken(url);
+  assert.ok(decoded);
+  assert.equal(decoded.eventId, 'evt-bar-1');
+  assert.equal(decoded.name, 'Carlos');
+  assert.equal(decoded.phone, '655443322');
+});
+
 

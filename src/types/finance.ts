@@ -105,12 +105,22 @@ export interface QuickQrSession {
   id: string;
   title: string;
   groupId: string;
+  groupName?: string;
   hostId: string;
+  hostName?: string;
+  hostPhone?: string;
   amount: number;
   currency: CurrencyCode;
   category: CategoryId;
   participantIds: string[];
   createdAt: string;
+}
+
+export interface EventAttendee {
+  id: string;
+  name: string;
+  phone?: string;
+  registeredAt: string;
 }
 
 export type LockMethod = 'none' | 'pin' | 'pattern' | 'biometric';

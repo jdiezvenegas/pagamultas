@@ -1,4 +1,4 @@
-import type { AppState } from '../types/finance';
+import type { AppState, EventAttendee } from '../types/finance';
 import {
   getDefaultPublicServerUrl,
   normalizePublicServerUrl,
@@ -98,10 +98,11 @@ export function loadAppState(): AppState {
     if (typeof settings.currentUserPhone !== 'string') {
       settings.currentUserPhone = '';
     }
-    if (typeof settings.publicServerUrl !== 'string') {
+    if (typeof settings.publicServerUrl !== 'string' || !settings.publicServerUrl.trim()) {
       settings.publicServerUrl = empty.settings.publicServerUrl;
-    } else if (settings.publicServerUrl) {
-      settings.publicServerUrl = normalizePublicServerUrl(settings.publicServerUrl);
+    } else {
+      settings.publicServerUrl =
+        normalizePublicServerUrl(settings.publicServerUrl) || empty.settings.publicServerUrl;
     }
     if (typeof settings.onboardingCompleted !== 'boolean') {
       settings.onboardingCompleted = Boolean(
@@ -200,3 +201,46 @@ export async function revokeServerSession(token: string, baseUrl?: string): Prom
     // Ignore network failures during session close
   }
 }
+
+export async function registerEventAttendee(params: {
+  eventId: string;
+  name: string;
+  phone?: string;
+  baseUrl?: string;
+}): Promise<{ attendee: EventAttendee; attendees: EventAttendee[] }> {
+  const apiBase = resolveApiBaseUrl(params.baseUrl);
+  const res = await fetch(`${apiBase}/api/events/${encodeURIComponent(params.eventId)}/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: params.name,
+      phone: params.phone,
+    }),
+  });
+  if (!res.ok) {
+    throw new Error('No se pudo registrar en el servidor del evento.');
+  }
+  const data = (await res.json()) as {
+    attendee: EventAttendee;
+    attendees: EventAttendee[];
+  };
+  return { attendee: data.attendee, attendees: data.attendees ?? [] };
+}
+
+export async function fetchEventAttendees(
+  eventId: string,
+  baseUrl?: string
+): Promise<EventAttendee[]> {
+  try {
+    const apiBase = resolveApiBaseUrl(baseUrl);
+    const res = await fetch(
+      `${apiBase}/api/events/${encodeURIComponent(eventId)}/registrations`
+    );
+    if (!res.ok) return [];
+    const data = (await res.json()) as { attendees?: EventAttendee[] };
+    return Array.isArray(data.attendees) ? data.attendees : [];
+  } catch {
+    return [];
+  }
+}
+
